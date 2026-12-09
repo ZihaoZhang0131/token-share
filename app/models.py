@@ -182,6 +182,26 @@ class MonthlyUsageAggregate(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class DailyUsageAggregate(Base):
+    __tablename__ = "daily_usage_aggregates"
+    __table_args__ = (
+        UniqueConstraint("day_start", "user_id", "model_alias", name="uq_daily_usage_scope"),
+        Index("ix_daily_usage_day", "day_start"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    # Beijing midnight stored in UTC, matching analytics' calendar boundaries.
+    day_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    model_alias: Mapped[str] = mapped_column(String(120))
+    request_count: Mapped[int] = mapped_column(Integer, default=0)
+    success_count: Mapped[int] = mapped_column(Integer, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    total_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    latency_sum: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (Index("ix_audit_created", "created_at"),)

@@ -1,4 +1,6 @@
 import { useEffect, useId, useState } from "react";
+import AdminUsageRange from "./AdminUsageRange";
+import { dateKey, queryString, type UsageQuery } from "./analyticsDates";
 import { api, formatNumber } from "./api";
 import { Button, Empty, InlineError } from "./components";
 import { exactTokens, formatTokens } from "./formatTokens";
@@ -11,7 +13,7 @@ const periods: { id: AnalyticsPeriod; label: string }[] = [
 ];
 
 function periodLabel(period: AnalyticsPeriod) {
-  return periods.find((item) => item.id === period)?.label ?? "本月";
+  return periods.find((item) => item.id === period)?.label ?? ({ calendar_month: "按月", week: "按周", custom: "自定义" }[period as "calendar_month" | "week" | "custom"] ?? "本月");
 }
 
 function latency(value: number | null) {
@@ -19,7 +21,10 @@ function latency(value: number | null) {
 }
 
 export default function Analytics({ admin = false, refreshVersion = 0 }: { admin?: boolean; refreshVersion?: number }) {
-  const [period, setPeriod] = useState<AnalyticsPeriod>("month");
+  const [query, setQuery] = useState<UsageQuery>(() => admin ? { period: "calendar_month", anchor: dateKey(new Date()) } : { period: "month" });
+  const activeQuery = !admin && !periods.some(item => item.id === query.period) ? { period: "month" as const } : query;
+  const search = queryString(activeQuery);
+  const period = activeQuery.period;
   const [snapshot, setSnapshot] = useState<{ data: AnalyticsData; admin: boolean } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(true);
@@ -31,22 +36,23 @@ export default function Analytics({ admin = false, refreshVersion = 0 }: { admin
     let active = true;
     setBusy(true);
     setError("");
-    api<AnalyticsData>(`/api/${admin ? "admin" : "me"}/analytics?period=${period}`, { signal: controller.signal })
+    api<AnalyticsData>(`/api/${admin ? "admin" : "me"}/analytics?${search}`, { signal: controller.signal })
       .then((value) => { if (active) setSnapshot({ data: value, admin }); })
       .catch((reason) => {
         if (active) setError(reason instanceof Error ? reason.message : "统计加载失败");
       })
       .finally(() => { if (active) setBusy(false); });
     return () => { active = false; controller.abort(); };
-  }, [admin, period, retry, refreshVersion]);
+  }, [admin, search, retry, refreshVersion]);
 
   return <div className="analytics-stack" aria-busy={busy}>
     <div className="analytics-toolbar">
       <div><h2>{admin ? "站点用量手账" : "用量手账"}</h2><p>北京时间 · 已入账请求</p></div>
       <div className="period-switch" role="group" aria-label="统计时间范围">
-        {periods.map((item) => <button key={item.id} type="button" aria-pressed={period === item.id} onClick={() => setPeriod(item.id)}>{item.label}</button>)}
+        {periods.map((item) => <button key={item.id} type="button" aria-pressed={period === item.id} onClick={() => setQuery({ period: item.id })}>{item.label}</button>)}
       </div>
     </div>
+    {admin && <AdminUsageRange key={periods.some(item => item.id === period) ? period : "calendar"} query={query} onChange={setQuery} />}
     {error && <div className="analytics-error"><InlineError message={`${error}${data ? `。下方仍显示上次成功加载的${periodLabel(data.period)}数据。` : "。请重试。"}`} /><Button variant="secondary" onClick={() => setRetry((value) => value + 1)}>重新加载</Button></div>}
     <p className="analytics-status" role="status" aria-live="polite">{busy ? `正在加载${periodLabel(period)}统计…` : data ? `${periodLabel(data.period)} · ${data.daily[0]?.date ?? ""} 至 ${data.daily.at(-1)?.date ?? ""}` : "统计暂不可用"}</p>
     {!data && !error && <div className="skeleton-grid" aria-hidden="true"><div /><div /><div /></div>}
@@ -61,9 +67,9 @@ export default function Analytics({ admin = false, refreshVersion = 0 }: { admin
       <section className="panel analytics-chart">
         <div className="panel-head"><div><h2>每日 Token 用量</h2></div></div>
         <div className="chart-totals"><span>输入 <strong title={exactTokens(data.summary.input_tokens)}>{formatTokens(data.summary.input_tokens)}</strong></span><span>输出 <strong title={exactTokens(data.summary.output_tokens)}>{formatTokens(data.summary.output_tokens)}</strong></span></div>
-        {data.summary.total_tokens ? <DailyChart key={`token-${data.period}`} days={data.daily} kind="tokens" compact={admin} /> : <Empty>暂无 Token 消耗</Empty>}
+        {data.summary.total_tokens ? <DailyChart key={`token-${data.period}-${data.start}`} days={data.daily} kind="tokens" compact={admin} /> : <Empty>暂无 Token 消耗</Empty>}
       </section>
-      {admin && <section className="panel analytics-chart"><div className="panel-head"><div><h2>调用情况</h2></div></div><div className="chart-totals"><span>成功 <strong>{formatNumber(data.summary.successes)} 次</strong></span><span>失败 <strong>{formatNumber(data.summary.failures)} 次</strong></span></div>{data.summary.requests ? <DailyChart key={`request-${data.period}`} days={data.daily} kind="requests" compact /> : <Empty>暂无调用</Empty>}</section>}
+      {admin && <section className="panel analytics-chart"><div className="panel-head"><div><h2>调用情况</h2></div></div><div className="chart-totals"><span>成功 <strong>{formatNumber(data.summary.successes)} 次</strong></span><span>失败 <strong>{formatNumber(data.summary.failures)} 次</strong></span></div>{data.summary.requests ? <DailyChart key={`request-${data.period}-${data.start}`} days={data.daily} kind="requests" compact /> : <Empty>暂无调用</Empty>}</section>}
       </div>
       <div className={`analytics-grid ${admin ? "analytics-grid-two" : "analytics-grid-one"}`}>
         <Ranking title={admin ? "模型消耗排行" : "模型消耗占比"} rows={data.models} total={data.summary.total_tokens} />
@@ -76,11 +82,12 @@ export default function Analytics({ admin = false, refreshVersion = 0 }: { admin
 function DailyChart({ days, kind, compact = false }: { days: AnalyticsDay[]; kind: "tokens" | "requests"; compact?: boolean }) {
   const [selected, setSelected] = useState<AnalyticsDay | null>(null);
   const tooltipId = useId();
-  const width = compact ? 520 : 760, height = 240, left = 66, right = 14, top = 20, bottom = 38;
+  const left = 66, right = 14, height = 240, top = 20, bottom = 38;
+  const width = compact ? 520 : 760;
   const chartWidth = width - left - right;
   const chartHeight = height - top - bottom;
   const values = (day: AnalyticsDay): [number, number] => kind === "tokens" ? [day.input_tokens, day.output_tokens] : [day.successes, day.failures];
-  const rawMax = Math.max(1, ...days.map((day) => values(day).reduce((a, b) => a + b, 0)));
+  const rawMax = days.reduce((max, day) => Math.max(max, values(day).reduce((a, b) => a + b, 0)), 1);
   // Request ticks must stay on exact whole counts, including a single-call day.
   const maxValue = kind === "requests" && rawMax > 1 ? Math.ceil(rawMax / 2) * 2 : rawMax;
   const tickRatios = kind === "requests" && maxValue === 1 ? [0, 1] : [0, 0.5, 1];
@@ -106,7 +113,8 @@ function DailyChart({ days, kind, compact = false }: { days: AnalyticsDay[]; kin
         const x = left + step * index + (step - barWidth) / 2;
         const h1 = chartHeight * a / maxValue;
         const h2 = chartHeight * b / maxValue;
-        const showLabel = index === 0 || index === days.length - 1 || (index % Math.max(1, Math.ceil(days.length / 6)) === 0 && index < days.length - 2);
+        const labelStep = days.length === 7 ? 1 : Math.ceil(days.length / 6);
+        const showLabel = index === 0 || index === days.length - 1 || (index % Math.max(1, labelStep) === 0 && index < days.length - (days.length === 7 ? 0 : 2));
         return <g key={day.date} tabIndex={0} role="img" aria-label={description(day)} aria-describedby={tooltipId} onMouseEnter={() => setSelected(day)} onMouseLeave={() => setSelected(null)} onFocus={() => setSelected(day)} onBlur={() => setSelected(null)} className={`chart-day ${selected?.date === day.date ? "is-selected" : ""}`}>
           <title>{description(day)}</title>
           <rect className="chart-hit-area" fill="transparent" x={left + step * index} y={top} width={step} height={chartHeight} />

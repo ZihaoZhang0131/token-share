@@ -170,6 +170,7 @@ class UsageSummary(BaseModel):
 
 
 AnalyticsPeriod = Literal["month", "7d", "30d"]
+AdminAnalyticsPeriod = Literal["month", "7d", "30d", "calendar_month", "week", "custom"]
 
 
 class AnalyticsCounts(BaseModel):
@@ -208,6 +209,7 @@ class AnalyticsView(BaseModel):
 
 
 class AdminAnalyticsView(AnalyticsView):
+    period: AdminAnalyticsPeriod
     users: List[AnalyticsRank]
 
 

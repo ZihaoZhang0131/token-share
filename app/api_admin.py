@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 import httpx
@@ -14,10 +14,10 @@ from app.database import get_db
 from app.deps import SessionIdentity, require_admin, require_admin_csrf
 from app.models import AuditLog, ModelRoute, Provider, Role, UsageLedger, User, WebSession
 from app.schemas import (
+    AdminAnalyticsPeriod,
     AdminAnalyticsView,
     AdminUserCreate,
     AdminUserUpdate,
-    AnalyticsPeriod,
     AuditView,
     ModelCreate,
     ModelUpdate,
@@ -89,11 +89,21 @@ async def dashboard(
 
 @router.get("/analytics", response_model=AdminAnalyticsView)
 async def analytics(
-    period: AnalyticsPeriod = "month",
+    period: AdminAnalyticsPeriod = "month",
+    anchor: Optional[date] = None,
+    start_date: Optional[date] = None,
+    end_date: Optional[date] = None,
     _: SessionIdentity = Depends(require_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    return await usage_analytics(db, period)
+    try:
+        return await usage_analytics(
+            db, period, anchor=anchor, start_date=start_date, end_date=end_date
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    except OverflowError as error:
+        raise HTTPException(status_code=422, detail="所选日期超出支持范围") from error
 
 
 @router.get("/users", response_model=list[UserView])

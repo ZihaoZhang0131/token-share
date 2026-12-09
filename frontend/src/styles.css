@@ -614,6 +614,8 @@ svg {
 }
 .period-switch {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   gap: 0;
   border: 1px solid var(--blue-line);
   padding: 3px;
@@ -1721,4 +1723,84 @@ dt {
 }
 .guide-stack .muted {
   font-size: 13px;
+}
+
+/* Administrator calendar keeps the paper, wood and sage of the usage notebook. */
+.usage-range {
+  margin-bottom: 18px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
+}
+.usage-range-row,
+.usage-range-navigation,
+.usage-range-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.usage-range-row { justify-content: space-between; }
+.usage-range-navigation { flex: 1; justify-content: flex-end; }
+.usage-range-navigation .button { min-height: 38px; padding: 8px 12px; font-size: 12px; }
+.usage-range-trigger { font-variant-numeric: tabular-nums; }
+.usage-calendar-panel {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28px;
+  padding-top: 18px;
+  margin-top: 14px;
+  border-top: 1px dashed var(--line);
+}
+.usage-calendar-copy { max-width: 40ch; }
+.usage-calendar-copy h3 { font: 20px/1.4 var(--pixel); }
+.usage-calendar-copy p { font-size: 13px; color: var(--muted); }
+.usage-range-draft { display: flex; gap: 30px; margin: 20px 0 12px; font-size: 13px; }
+.usage-range-draft dt { color: var(--muted); margin-bottom: 6px; }
+.usage-range-draft dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; }
+.usage-calendar-copy .usage-range-limit { color: var(--sage-ink); }
+.usage-calendar-panel .rdp-root {
+  flex-shrink: 0;
+  --rdp-accent-color: var(--green);
+  --rdp-accent-background-color: var(--sage-surface);
+  --rdp-today-color: var(--sage-ink);
+  --rdp-day-width: 38px;
+  --rdp-day-height: 38px;
+  --rdp-day_button-width: 36px;
+  --rdp-day_button-height: 36px;
+  --rdp-day_button-border-radius: var(--radius-control);
+  --rdp-range_start-background: var(--sage-surface);
+  --rdp-range_end-background: var(--sage-surface);
+  --rdp-disabled-opacity: 1;
+  font-size: 13px;
+}
+.usage-calendar-panel .rdp-month_grid { border: 0; width: auto; }
+.usage-calendar-panel .rdp-weekday,
+.usage-calendar-panel .rdp-day { padding: 0; border: 0; background: transparent; }
+.usage-calendar-panel .rdp-weekday { color: var(--muted); opacity: 1; font-size: 12px; height: 32px; }
+.usage-calendar-panel .rdp-caption_label { font: 18px/1.4 var(--pixel); }
+.usage-calendar-panel .rdp-chevron { fill: var(--green); }
+.usage-calendar-panel .rdp-disabled { color: #897e6d; text-decoration: line-through; }
+.usage-calendar-panel .rdp-disabled .rdp-day_button { opacity: 1; background: #eee6d5; }
+.usage-calendar-panel .rdp-day_button:not(:disabled):hover { background: var(--sage-surface); color: var(--sage-ink); }
+.usage-calendar-panel .usage-calendar-period { background: var(--sage-surface); }
+.usage-calendar-panel .rdp-selected { font-size: inherit; }
+.usage-calendar-panel .rdp-dropdown { background: var(--panel); color: var(--ink); }
+.usage-calendar-panel .rdp-outside:not(.rdp-disabled) { opacity: 0.65; }
+@media (max-width: 650px) {
+  .usage-range { padding: 12px; }
+  .usage-range-row { align-items: stretch; gap: 12px; }
+  .usage-range-row > .period-switch { width: 100%; }
+  .usage-range-row > .period-switch button { flex: 1; }
+  .usage-range-navigation { display: grid; grid-template-columns: 1fr 1fr; }
+  .usage-range-navigation .usage-range-trigger { grid-row: 1; grid-column: 1 / -1; }
+  .usage-calendar-panel { flex-direction: column; gap: 12px; }
+  .usage-calendar-panel .rdp-root {
+    align-self: center;
+    --rdp-day-width: 36px;
+    --rdp-day_button-width: 34px;
+  }
+  .usage-range-actions { margin-bottom: 8px; }
 }

@@ -9,7 +9,7 @@ from sqlalchemy import delete, select
 
 from app.config import get_settings
 from app.database import SessionLocal
-from app.models import MonthlyUsageAggregate, UsageLedger, utcnow
+from app.models import DailyUsageAggregate, MonthlyUsageAggregate, UsageLedger, utcnow
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -27,7 +27,7 @@ def _oldest_retained_month(now: datetime) -> str:
 
 
 async def run_retention(batch_size: int = 5000) -> Dict[str, int]:
-    """Roll request metadata older than the retention window into 13-month summaries."""
+    """Archive old metadata into permanent daily and 13-month monthly summaries."""
     settings = get_settings()
     now = datetime.now(timezone.utc)
     cutoff = now - timedelta(days=settings.log_retention_days)
@@ -58,6 +58,16 @@ async def run_retention(batch_size: int = 5000) -> Dict[str, int]:
                     "total_tokens": 0,
                 }
             )
+            daily: Dict[Tuple[datetime, str, str], Dict[str, int]] = defaultdict(
+                lambda: {
+                    "request_count": 0,
+                    "success_count": 0,
+                    "input_tokens": 0,
+                    "output_tokens": 0,
+                    "total_tokens": 0,
+                    "latency_sum": 0,
+                }
+            )
             for row in rows:
                 values = grouped[(_month_of(row.created_at), row.user_id, row.model_alias)]
                 values["request_count"] += 1
@@ -65,6 +75,37 @@ async def run_retention(batch_size: int = 5000) -> Dict[str, int]:
                 values["input_tokens"] += row.input_tokens
                 values["output_tokens"] += row.output_tokens
                 values["total_tokens"] += row.total_tokens
+
+                at = row.created_at
+                if at.tzinfo is None:
+                    at = at.replace(tzinfo=timezone.utc)
+                day_start = at.astimezone(SHANGHAI).replace(
+                    hour=0, minute=0, second=0, microsecond=0
+                ).astimezone(timezone.utc)
+                values = daily[(day_start, row.user_id, row.model_alias)]
+                values["request_count"] += 1
+                values["success_count"] += int(row.status_code < 400)
+                values["input_tokens"] += row.input_tokens
+                values["output_tokens"] += row.output_tokens
+                values["total_tokens"] += row.total_tokens
+                values["latency_sum"] += row.latency_ms
+
+            # Commit daily totals and delete their source rows in the same transaction.
+            for (day_start, user_id, model_alias), values in daily.items():
+                aggregate = await db.scalar(
+                    select(DailyUsageAggregate).where(
+                        DailyUsageAggregate.day_start == day_start,
+                        DailyUsageAggregate.user_id == user_id,
+                        DailyUsageAggregate.model_alias == model_alias,
+                    )
+                )
+                if aggregate is None:
+                    aggregate = DailyUsageAggregate(
+                        day_start=day_start, user_id=user_id, model_alias=model_alias
+                    )
+                    db.add(aggregate)
+                for field, amount in values.items():
+                    setattr(aggregate, field, (getattr(aggregate, field) or 0) + amount)
 
             for (month, user_id, model_alias), values in grouped.items():
                 aggregate = await db.scalar(

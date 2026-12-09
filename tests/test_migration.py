@@ -31,7 +31,9 @@ def test_additive_migration_and_downgrade(tmp_path):
         assert "default_output_tokens" in cols
         assert db.execute("SELECT max_output_tokens, default_output_tokens FROM model_routes"
                           ).fetchone() == (100000, 100000)
-        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0003"
+        assert db.execute("SELECT version_num FROM alembic_version").fetchone()[0] == "0004"
+        daily_cols = {r[1] for r in db.execute("PRAGMA table_info(daily_usage_aggregates)")}
+        assert {"day_start", "request_count", "total_tokens", "latency_sum"} <= daily_cols
     subprocess.run(
         [sys.executable, "-m", "alembic", "downgrade", "0001"],
         env=env,
@@ -41,3 +43,4 @@ def test_additive_migration_and_downgrade(tmp_path):
     )
     with sqlite3.connect(path) as db:
         assert "api_mode" not in {r[1] for r in db.execute("PRAGMA table_info(model_routes)")}
+        assert not db.execute("PRAGMA table_info(daily_usage_aggregates)").fetchall()

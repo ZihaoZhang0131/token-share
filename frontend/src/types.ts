@@ -102,7 +102,7 @@ export interface AuditLog {
   created_at: string;
 }
 
-export type AnalyticsPeriod = "month" | "7d" | "30d";
+export type AnalyticsPeriod = "month" | "7d" | "30d" | "calendar_month" | "week" | "custom";
 
 export interface AnalyticsSummary {
   requests: number;
